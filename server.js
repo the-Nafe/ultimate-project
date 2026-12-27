@@ -1,8 +1,8 @@
 const cors = require('cors');
+const { PORT } = require("./config/config");
 const allowedOrigins = require("./config/allowedOrigins");
 const express = require('express');
 const app = express();
-const { PORT } = require("./config/config");
 const path = require('path');
 const userRouter = require("./routes/userRouter");
 const errorHandler = require("./middleware/errorHandler");

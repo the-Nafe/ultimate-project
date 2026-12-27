@@ -1,7 +1,6 @@
 const User = require("../model/user");
 const AppError = require("../utils/AppError");
 const mongoose = require("mongoose");
-const bcrypt = require("bcrypt");
 const logEvents = require("../utils/logEvents");
 
 const updateUser = async (req, res) => {
@@ -66,24 +65,30 @@ const updateUser = async (req, res) => {
         }
     }
 
-    let password = result.password;
+    try {
+        result.name = name;
+        result.age = age;
+        result.email = email;
 
-    if (req.body.password !== undefined) {
-        if (typeof req.body.password !== "string" || !req.body.password.trim()) {
-            throw new AppError("Invalid password", 400);
+        await result.save();
+    } catch (err) {
+        if (err.code === 11000) {
+            await logEvents("PROFILE UPDATE FAILURE: DUPLICATE EMAIL");
+            throw new AppError("Email already exists", 409);
         }
-
-        password = await bcrypt.hash(req.body.password, 10);
+        else {
+            throw err;
+        }
     }
-
-    result.name = name;
-    result.age = age;
-    result.email = email;
-    result.password = password;
-
-    await result.save();
     await logEvents(`SUCCESSFUL UPDATE: User ID ${result._id}`);
-    res.status(200).json("User updated succesfully");
+    res.status(200).json({
+        message: "User updated successfully",
+        user:{
+        name: result.name,
+        age: result.age,
+        email: result.email,
+        _id: result._id
+    }});
 };
 
 module.exports = updateUser;

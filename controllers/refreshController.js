@@ -61,7 +61,7 @@ const refreshController = async(req,res) => {
         maxAge: 7 * 24 * 60 * 60 * 1000
         });
 
-        accessToken = jwt.sign({ userId }, ACCESS_KEY, { expiresIn: "15m" });
+        accessToken = jwt.sign({ userId, role: foundUser.role  }, ACCESS_KEY, { expiresIn: "15m" });
     }
     else {
         await logEvents("REFRESH FAILED: No matching session found");

@@ -16,11 +16,13 @@ const profileController =async (req, res) => {
         await logEvents(`USER NOT FOUND:For User ID ${userId}`);
         throw new AppError("User Not Found", 404);
     }
-     await logEvents(`PROFILE ACCESS SUCCESSFUL:For User ID ${userId}`)
+    await logEvents(`PROFILE ACCESS SUCCESSFUL:For User ID ${userId}`)
     res.status(200).json({
         name: result.name,
         email: result.email,
-        age: result.age
+        age: result.age,
+        role: result.role,
+        _id:userId
     });
 }
 
