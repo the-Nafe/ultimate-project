@@ -18,9 +18,12 @@ const deleteUser = async (req, res) => {
         await logEvents(`USER NOT FOUND:For User ID ${userId}`);
         throw new AppError("User not found", 404);
     }
+    if (result.role === "admin") {
+        throw new AppError("FORBIDDEN: You cant delete an admin", 403);
+    }
     await result.deleteOne();
     await logEvents(`DELETETION SUCCESSFUL:For User ID ${userId}`)
-    res.status(200).json("User deleted successfuly");
+    res.status(200).json({message:"User deleted successfully"});
 
 }
 

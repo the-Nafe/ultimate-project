@@ -12,6 +12,9 @@ function App() {
   const [userProfile, setUserProfile] = useState(null);
   const [logoutMessage, setLogoutMessage] = useState("");
   const [updateMessage, setUpdateMessage] = useState("");
+  const [getUsersMessage, setGetUsersMessage] = useState("");
+  const [deleteMessage, setDeleteMessage] = useState("");
+  const [roleChangeMessage, setRoleChangeMessage] = useState("");
   const [updatePasswordMessage, setUpdatePasswordMessage] = useState("");
   const [isAuthLoading, setIsAuthLoading] = useState(true);
   const [isEditing, setIsEditing] = useState(false);
@@ -24,7 +27,12 @@ function App() {
   const [editCurrentPassword, setEditCurrentPassword] = useState("");
   const [editNewPassword, setEditNewPassword] = useState("");
   const [confirmNewPassword, setConfirmNewPassword] = useState("");
-
+  const [users, setUsers] = useState(null);
+  const [isGettingUsers, setIsGettingUsers] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [isChangingRole, setIsChangingRole] = useState(false);
+  const [gotUsers, setGotUsers] = useState(false);
+  const [userId, setUserId] = useState("");
 
 
   useEffect(() => {
@@ -198,6 +206,29 @@ function App() {
       setIsChangingPassword(false);
     }
   }
+
+  function otherEdit(user) {
+    if (isEditing) {
+      setIsEditing(false);
+      setEditName(user.name);
+      setEditAge(user.age);
+      setEditEmail(user.email);
+      setUserId("");
+    }
+    else {
+      setEditName(user.name);
+      setEditAge(user.age);
+      setEditEmail(user.email);
+      setUserId(user._id);
+      setIsEditing(true);
+      setIsChangingPassword(false);
+    }
+  }
+  function cancelOtherEdit() {
+    setIsEditing(false);
+    setUserId("");
+    setUpdateMessage("");
+  }
   async function handleSave(event) {
     event.preventDefault();
     setIsSavingProfile(true);
@@ -233,7 +264,45 @@ function App() {
       setIsSavingProfile(false);
     }
   }
-
+  async function handleOtherSave(event){
+    event.preventDefault();
+    setIsSavingProfile(true);
+    const data = {
+      name: editName,
+      age: Number(editAge),
+      email: editEmail
+    }
+    try {
+      const response = await fetch(`http://localhost:8000/users/${userId}`, {
+        method: "PUT",
+        headers: {
+          "Content-Type":"application/json",
+          "Authorization": `Bearer ${accessToken}`
+        },
+        body: JSON.stringify(data)
+      }
+      );
+      const result = await response.json();
+      if (!response.ok) {
+        setUpdateMessage(result.message);
+        return;
+      }
+      setUpdateMessage(result.message);
+      setUsers(prev =>
+        prev.map(user =>
+          user._id === userId
+            ? { ...user, ...result.user }
+            : user
+        )
+      );
+      setIsEditing(false);
+      setUserId("");
+    } catch (error) {
+      setUpdateMessage("Unable to connect to the server");
+    } finally {
+      setIsSavingProfile(false);
+    }
+  }
   async function handlePasswordChange(event) {
     event.preventDefault();
     if (editNewPassword !== confirmNewPassword) {
@@ -293,7 +362,103 @@ function App() {
     setConfirmNewPassword("");
   }
 
+  async function handleUsers() {
+  setIsGettingUsers(true);
+  setGetUsersMessage("");
 
+  try {
+    const response = await fetch("http://localhost:8000/users", {
+      method: "GET",
+      headers: {
+        Authorization: `Bearer ${accessToken}`
+      }
+    });
+
+    const result = await response.json();
+
+    if (!response.ok) {
+      setGetUsersMessage(result.message);
+      return;
+    }
+
+    setUsers(result);
+    setGotUsers(true);
+
+  } catch (error) {
+    setGetUsersMessage("Unable to connect to the server");
+  } finally {
+    setIsGettingUsers(false);
+  }
+  }
+  
+  async function handleDeleteUser(userId) {
+    setDeleteMessage("");
+    setIsDeleting(true);
+    try {
+      const response = await fetch(`http://localhost:8000/users/${userId}`, {
+      method: "DELETE",
+      headers: {
+        "Authorization" : `Bearer ${accessToken}`
+      }
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        setDeleteMessage(result.message);
+        return;
+      }
+      setUsers(prev => prev.filter(user => user._id !== userId));
+      setDeleteMessage(result.message);
+      setUserId("");
+    } catch (error) {
+      setDeleteMessage("Unable to connect to the server");
+    } finally {
+      setIsDeleting(false);
+    }
+  }
+  async function handleRoleChange(user, promote) {
+    let newRole = user.role;
+    if (user.role == "user" && promote) {
+      newRole = "editor";
+    } else if (user.role == "editor" && promote) {
+      newRole = "admin";
+    } else if (user.role == "editor" && !promote) {
+      newRole = "user";
+    } else if (user.role == "admin" && !promote) {
+      newRole = "editor";
+    }
+    setIsChangingRole(true);
+    setRoleChangeMessage("");
+    setUserId(user._id);
+    try {
+      const response = await fetch(`http://localhost:8000/users/${user._id}/role`, {
+        method: "PATCH",
+        headers: {
+          "Authorization": `Bearer ${accessToken}`,
+          "Content-Type": "application/json"
+        },
+        body :JSON.stringify({role:newRole})
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        setRoleChangeMessage(result.message);
+        return;
+      }
+      setRoleChangeMessage(result.message);
+      setUsers(prev =>
+        prev.map(u =>
+          u._id === user._id
+            ? { ...u, role: newRole }
+            : u
+        )
+      );
+
+      setUserId("");
+    } catch (error) {
+      setRoleChangeMessage("Unable to connect to the server")
+    } finally {
+      setIsChangingRole(false);
+    }
+  }
 
   return(
     <div className="container">
@@ -302,24 +467,232 @@ function App() {
       ) : isLoggedIn ? (
         <div>
           <h1>Welcome!</h1>
-          {userProfile.role === "admin" && (
+            {userProfile?.role === "admin" && (
             <>
-              <p>Admin Dashboard</p>
-              <p className="name">Name: {userProfile?.name}</p>
-              <p className="age">Age: {userProfile?.age}</p>
-              <p className="email">Email: {userProfile?.email}</p>
-              <button type="button" onClick={handleLogout}>Logout</button>
-              {logoutMessage && <p className="message">{logoutMessage}</p>}
+                {!gotUsers ? (
+                  isChangingPassword ? <>
+                    <form onSubmit={handlePasswordChange}>
+                      <label htmlFor="password">Current Password</label>
+                      <input type="password" value={editCurrentPassword} onChange={((e) => setEditCurrentPassword(e.target.value))} />
+                      
+                      <label htmlFor="password">New Password</label>
+                      <input type="password" value={editNewPassword} onChange={((e) => setEditNewPassword(e.target.value))} />
+                      
+                      <label htmlFor="password">Confirm New Password</label>
+                      <input type="password" value={confirmNewPassword} onChange={((e)=>setConfirmNewPassword(e.target.value))}/>
+
+                      <button type="submit" disabled={isChangingPasswordLoading}>{isChangingPasswordLoading?"Changing Password":"Change Password"}</button>
+
+                      <button type="button" onClick={handleChangePassword}>
+                        Cancel
+                      </button>
+                    </form>
+                    <p className='message'>{updatePasswordMessage}</p>
+                    </>
+                    :
+                <>
+                  <h2>Admin Dashboard</h2>
+
+                  <p className="name">Name: {userProfile?.name}</p>
+                  <p className="age">Age: {userProfile?.age}</p>
+                  <p className="email">Email: {userProfile?.email}</p>
+
+                  <button
+                    type="button"
+                    onClick={handleUsers}
+                    disabled={isGettingUsers}
+                  >
+                    {isGettingUsers ? "Getting Users..." : "Users"}
+                  </button>
+
+                  <button type="button" onClick={handleLogout}>
+                    Logout
+                  </button>
+
+                  <button type="button" onClick={handleChangePassword}>Change Password</button> 
+                  {logoutMessage && <p>{logoutMessage}</p>}
+                  {getUsersMessage && <p>{getUsersMessage}</p>}
+                </>
+              ) : (
+                    <>
+                  {users?.length > 0 ? 
+                    isEditing?
+                      <>
+                      <form onSubmit={handleOtherSave}>
+                      <input type="text" value={editName} onChange={(e) => setEditName(e.target.value)}/>
+
+                      <input type="number" value={editAge} onChange={(e) => setEditAge(Number(e.target.value))}/>
+
+                      <input type="email" value={editEmail} onChange={(e) => setEditEmail(e.target.value)} />
+
+                      <button type="button" onClick={cancelOtherEdit}>
+                        Cancel
+                      </button>
+
+                      <button type="submit" disabled={isSavingProfile}>{isSavingProfile? "Saving...":
+                      "Save"}
+                      </button>
+                    </form>  
+                    <p className="message">{updateMessage}</p>    
+                      </>:
+                      <>
+                        <h2>Users</h2>
+                        
+                        {users?.map((user) => (
+                        <div key={user._id} className='users'>
+                        <p>Name: {user.name}</p>
+                        <p>Age: {user.age}</p>
+                        <p>Email: {user.email}</p>
+                        <p>Role: {user.role}</p>
+                        <button type='button' onClick={() => otherEdit(user)} disabled={isEditing}>Edit</button>
+                        {(user.role !== "admin") && <>
+                        <button type="button" onClick={() =>{ 
+                        if (window.confirm("Are you sure you want to delete this user?"))
+                        handleDeleteUser(user._id)}} disabled={isDeleting}>Delete</button> 
+                        <button type='button' disabled={isChangingRole} onClick={()=>handleRoleChange(user,true)}>Promote</button>
+                        <button type='button' disabled={isChangingRole} onClick={()=>handleRoleChange(user,false)}>Demote</button>
+                            </>}
+                        
+                        <br />
+                        </div>
+                        ))} 
+                        {deleteMessage && <p>{deleteMessage}</p>}
+                        {roleChangeMessage && <p>{roleChangeMessage}</p>}
+                        <button
+                        type="button"
+                        onClick={() => {
+                          setGotUsers(false);
+                          setUsers(null);
+                          setGetUsersMessage("");
+                        }}
+                      >
+                        Back
+                      </button>    
+                      </>
+                          
+                        : <>"No users found"
+                        <button
+                        type="button"
+                        onClick={() => {
+                          setGotUsers(false);
+                          setUsers(null);
+                          setGetUsersMessage("");
+                        }}
+                      >
+                        Back
+                      </button>
+                        </>}
+                </>
+              )}
             </>
           )}
           {userProfile.role === "editor" && (
             <>
-              <p>Editor Dashboard</p>
-              <p className="name">Name: {userProfile?.name}</p>
-              <p className="age">Age: {userProfile?.age}</p>
-              <p className="email">Email: {userProfile?.email}</p>
-              <button type="button" onClick={handleLogout}>Logout</button>
-              {logoutMessage && <p className="message">{logoutMessage}</p>}
+                {!gotUsers ? (
+                  isChangingPassword ? <>
+                    <form onSubmit={handlePasswordChange}>
+                      <label htmlFor="password">Current Password</label>
+                      <input type="password" value={editCurrentPassword} onChange={((e) => setEditCurrentPassword(e.target.value))} />
+                      
+                      <label htmlFor="password">New Password</label>
+                      <input type="password" value={editNewPassword} onChange={((e) => setEditNewPassword(e.target.value))} />
+                      
+                      <label htmlFor="password">Confirm New Password</label>
+                      <input type="password" value={confirmNewPassword} onChange={((e)=>setConfirmNewPassword(e.target.value))}/>
+
+                      <button type="submit" disabled={isChangingPasswordLoading}>{isChangingPasswordLoading?"Changing Password":"Change Password"}</button>
+
+                      <button type="button" onClick={handleChangePassword}>
+                        Cancel
+                      </button>
+                    </form>
+                    <p className='message'>{updatePasswordMessage}</p>
+                    </>
+                    :
+                <>
+                  <h2>Editor Dashboard</h2>
+
+                  <p className="name">Name: {userProfile?.name}</p>
+                  <p className="age">Age: {userProfile?.age}</p>
+                  <p className="email">Email: {userProfile?.email}</p>
+
+                  <button
+                    type="button"
+                    onClick={handleUsers}
+                    disabled={isGettingUsers}
+                  >
+                    {isGettingUsers ? "Getting Users..." : "Users"}
+                  </button>
+
+                  <button type="button" onClick={handleLogout}>
+                    Logout
+                  </button>
+                  <button type="button" onClick={handleChangePassword}>Change Password</button>
+
+                  {logoutMessage && <p>{logoutMessage}</p>}
+                  {getUsersMessage && <p>{getUsersMessage}</p>}
+                </>
+              ) : (
+                    <>
+                  {users?.length > 0 ? 
+                    isEditing?
+                      <>
+                      <form onSubmit={handleOtherSave}>
+                      <input type="text" value={editName} onChange={(e) => setEditName(e.target.value)}/>
+
+                      <input type="number" value={editAge} onChange={(e) => setEditAge(Number(e.target.value))}/>
+
+                      <input type="email" value={editEmail} onChange={(e) => setEditEmail(e.target.value)} />
+
+                      <button type="button" onClick={cancelOtherEdit}>
+                        Cancel
+                      </button>
+
+                      <button type="submit" disabled={isSavingProfile}>{isSavingProfile? "Saving...":
+                      "Save"}
+                      </button>
+                    </form>  
+                    <p className="message">{updateMessage}</p>    
+                      </>:
+                      <>
+                        <h2>Users</h2>
+
+                        {users?.map((user) => (
+                        <div key={user._id} className='users'>
+                        <p>Name: {user.name}</p>
+                        <p>Age: {user.age}</p>
+                        <p>Email: {user.email}</p>
+                        <p>Role: {user.role}</p>
+                        <button type='button' onClick={() => otherEdit(user)} disabled={isEditing}>Edit</button>
+                        <br />
+                        </div>
+                        ))} 
+                        <button
+                        type="button"
+                        onClick={() => {
+                          setGotUsers(false);
+                          setUsers(null);
+                          setGetUsersMessage("");
+                        }}
+                      >
+                        Back
+                      </button>    
+                      </>
+                          
+                        : <>"No users found"
+                        <button
+                        type="button"
+                        onClick={() => {
+                          setGotUsers(false);
+                          setUsers(null);
+                          setGetUsersMessage("");
+                        }}
+                      >
+                        Back
+                      </button>
+                        </>}
+                </>
+              )}
             </>
           )}
           {userProfile.role === "user" && (

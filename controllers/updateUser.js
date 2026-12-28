@@ -27,6 +27,10 @@ const updateUser = async (req, res) => {
         throw new AppError("User not found", 404);
     }
 
+    if (result.role === "admin" && !isOwner) {
+        throw new AppError("FORBIDDEN: You cant edit an admins profile", 403);
+    }
+
     let name = result.name;
 
     if (req.body.name !== undefined) {

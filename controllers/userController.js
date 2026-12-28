@@ -3,7 +3,7 @@ const AppError = require("../utils/AppError");
 const logEvents = require("../utils/logEvents");
 
 const userInfo = async (req, res) => {
-    const result = await User.find().select("name age email");
+    const result = await User.find().select("name age email role");
 
     if (result.length > 0) {
         await logEvents(`USER INFO SUCCESS: ${result.length} users retrieved`);
